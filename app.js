@@ -36,7 +36,7 @@
 
   const S = {
     data: { Recettes: [], Collections: [], Menus: [], Listes: [], Articles: [], Substitutions: [], Reglages: [] },
-    portions: {}, semaine: 0, brouillon: null, edit: null, minuteurs: [], frigo: [], vue: '', wakeLock: null, voix: null
+    pile: [], portions: {}, semaine: 0, brouillon: null, edit: null, minuteurs: [], frigo: [], vue: '', wakeLock: null, voix: null
   };
 
   // ------------------------------------------------------------------
@@ -527,7 +527,8 @@
     const etapes = r.etapes || [];
     let h = '<div class="page plein">' +
       '<div class="hero ' + classePhoto(r.photo) + '" ' + fondPhoto(r.photo, r.titre) + '><div class="barre">' +
-      '<button class="rond" data-act="retour" aria-label="Retour">' + ico('back', 22, '#4A3226', 2) + '</button>' +
+      '<div style="display:flex;gap:8px"><button class="rond" data-act="retour" aria-label="Retour">' + ico('back', 22, '#4A3226', 2) + '</button>' +
+      '<button class="rond" data-act="accueil" aria-label="Accueil">' + ico('home', 22, '#4A3226', 1.8) + '</button></div>' +
       '<div class="groupe"><button data-act="favori" data-id="' + esc(r.id) + '" aria-label="Favori">' + coeur(r.favori, 22) + '</button>' +
       '<button data-act="partager" data-id="' + esc(r.id) + '" aria-label="Partager">' + ico('share', 22) + '</button>' +
       '<button data-act="menu-recette" data-id="' + esc(r.id) + '" aria-label="Plus d\'options">' + ico('dots', 24, '#4A3226', 3) + '</button></div></div></div>' +
@@ -887,7 +888,7 @@
     const ets = etapesCuisson();
     if (d > 0 && S.cuisson.i >= ets.length - 1) {
       const id = S.cuisson.id; S.cuisson = null; arreterVoix(); garderEcranAllume(false);
-      toast('Bon appétit !'); location.hash = '#/recette/' + id; return;
+      toast('Bon appétit !'); location.replace('#/recette/' + id); return;
     }
     S.cuisson.i = Math.max(0, Math.min(ets.length - 1, S.cuisson.i + d));
     vCuisine(S.cuisson.id, {});
@@ -1383,7 +1384,8 @@
         };
       });
     },
-    'retour': function () { if (history.length > 1) history.back(); else location.hash = '#/accueil'; },
+    'retour': revenir,
+    'accueil': function () { location.hash = '#/accueil'; },
     'onglet-fiche': function (el) { const hq = hashQuery(); allerQ(hq.chemin, Object.assign(hq.q, { o: el.dataset.o })); },
     'portions': function (el) {
       const r = recette(el.dataset.id); const base = num(r.personnes) || 4;
@@ -1423,7 +1425,7 @@
         };
       });
     },
-    'annuler-edit': function () { S.edit = null; if (history.length > 1) history.back(); else location.hash = '#/accueil'; },
+    'annuler-edit': function () { S.edit = null; revenir(); },
     'enregistrer': enregistrerEdition,
     'ajout-etape': function () { lireFormulaire(); S.edit.etapes.push({ texte: '' }); vEditeur(S.edit._pour); const t = $app.querySelectorAll('[data-etape]'); t[t.length - 1].focus(); },
     'suppr-etape': function (el) { lireFormulaire(); S.edit.etapes.splice(+el.dataset.i, 1); if (!S.edit.etapes.length) S.edit.etapes.push({ texte: '' }); vEditeur(S.edit._pour); },
@@ -1457,7 +1459,7 @@
       S.brouillon = brouillonDepuisTexte(t, {}); S.edit = null; location.hash = '#/editer/brouillon';
     },
     'analyser-photo': analyserPhotos,
-    'quitter-cuisine': function (el) { arreterVoix(); garderEcranAllume(false); if ('speechSynthesis' in window) speechSynthesis.cancel(); S.cuisson = null; location.hash = '#/recette/' + el.dataset.id; },
+    'quitter-cuisine': function (el) { arreterVoix(); garderEcranAllume(false); if ('speechSynthesis' in window) speechSynthesis.cancel(); S.cuisson = null; location.replace('#/recette/' + el.dataset.id); },
     'etape': function (el) { changerEtape(+el.dataset.d); },
     'lire-etape': lireEtape,
     'voix': basculerVoix,
@@ -1539,6 +1541,17 @@
     'export': exporter,
     'livre-tout': function () { livrePdf(trier(S.data.Recettes, 'az'), 'Toutes mes recettes'); }
   };
+  // retour à l'écran précédent, sans repasser par « Je cuisine » ni par un formulaire
+  function revenir() {
+    const base = function (h) { return String(h || '').split('?')[0]; };
+    const cur = base(location.hash);
+    for (let i = S.pile.length - 1; i >= 0; i--) {
+      const h = S.pile[i];
+      if (base(h) === cur || /^#\/(cuisine|editer)\//.test(h)) continue;
+      S.pile.length = i; location.hash = h; return;
+    }
+    S.pile = []; location.hash = '#/accueil';
+  }
   function choisirCollections(r) {
     fenetre('<h2>Collections</h2><div class="puces" style="flex-wrap:wrap" id="cc">' + collectionsTriees().map(function (c) {
       const on = r.collections.indexOf(c.id) >= 0;
@@ -1584,6 +1597,8 @@
     const v = parts[0] || 'accueil';
     if (v !== 'cuisine' && S.cuisson) { arreterVoix(); garderEcranAllume(false); }
     if (v !== 'editer') S.edit = null;
+    const h0 = location.hash || '#/accueil';
+    if (S.pile[S.pile.length - 1] !== h0) { S.pile.push(h0); if (S.pile.length > 60) S.pile.shift(); }
     const memeVue = S.vue === hq.chemin;
     S.vue = hq.chemin;
     document.querySelectorAll('.voile').forEach(function (x) { x.remove(); });
